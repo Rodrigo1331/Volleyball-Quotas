@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, ChevronRight, UserPlus } from 'lucide-react';
 import { api, monthLabel, type Person } from '../api.ts';
 import { formatEuros, type PersonType } from '../../../shared/pricing.ts';
-import { Button, Field, Segmented, Sheet, cx, inputClass, useToast } from './ui.tsx';
+import { Button, Field, NoteLine, Segmented, Sheet, cx, inputClass, useToast } from './ui.tsx';
 import { PhoneInput, useSavePhone } from './Message.tsx';
 import { formatPhone, normalizePhone } from '../../../shared/phone.ts';
 
@@ -192,6 +192,7 @@ function PersonDetail({ person }: { person: Person }) {
               <div className="flex-1">
                 <p>{monthLabel(h.month)}</p>
                 <p className="text-xs text-slate-500">{h.type === 'member' ? 'Membro' : `Extra · ${h.sessions} ${h.sessions === 1 ? 'sessão' : 'sessões'}`}</p>
+                <NoteLine note={h.note} full />
               </div>
               <span className="tabular-nums">{formatEuros(h.dueCents)}</span>
               <span className={cx('w-20 text-right text-xs font-medium', h.paid ? 'text-emerald-300' : 'text-rose-300')}>{h.paid ? 'Pago' : 'Por pagar'}</span>

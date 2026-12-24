@@ -14,7 +14,7 @@ export interface MonthDetail {
   previousDebtCents: number;
 }
 export interface MonthListItem { month: string; summary: MonthSummary }
-export interface HistoryItem { month: string; type: PersonType; sessions: number; dueCents: number; paid: boolean; paidAt: string | null }
+export interface HistoryItem { month: string; type: PersonType; sessions: number; dueCents: number; paid: boolean; paidAt: string | null; note: string | null }
 export interface PersonHistory { person: Person; owedCents: number; history: HistoryItem[] }
 
 export interface YearSummary {
@@ -62,7 +62,7 @@ export const api = {
   updateMonth: (m: string, s: Partial<MonthSettings>) => request<MonthDetail>('PATCH', `/api/months/${m}`, s),
   deleteMonth: (m: string) => request<void>('DELETE', `/api/months/${m}`),
   addEntry: (m: string, personId: number, type?: PersonType) => request<MonthDetail>('POST', `/api/months/${m}/entries`, { personId, type }),
-  updateEntry: (m: string, personId: number, patch: Partial<Pick<Entry, 'type' | 'sessions' | 'overrideCents' | 'paid'>>) =>
+  updateEntry: (m: string, personId: number, patch: Partial<Pick<Entry, 'type' | 'sessions' | 'overrideCents' | 'paid' | 'note'>>) =>
     request<MonthDetail>('PATCH', `/api/months/${m}/entries/${personId}`, patch),
   removeEntry: (m: string, personId: number) => request<MonthDetail>('DELETE', `/api/months/${m}/entries/${personId}`),
 };
@@ -92,6 +92,9 @@ export const shortMonth = (m: string, current: string) => {
 /** "22,50 € de novembro" / "47,50 € de 2 meses anteriores" — caller formats the amount. */
 export const debtFrom = (debts: Debt[], current: string) =>
   debts.length === 1 ? `de ${shortMonth(debts[0]!.month, current)}` : `de ${debts.length} meses anteriores`;
+
+/** The most recent note among someone's unpaid months, if any. */
+export const latestNote = (debts: Debt[]) => [...debts].reverse().find((d) => d.note)?.note ?? null;
 
 export const sumDebts = (debts: Debt[]) => debts.reduce((s, d) => s + d.dueCents, 0);
 

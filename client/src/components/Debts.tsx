@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CheckCheck, History } from 'lucide-react';
 import { api, monthLabel, sumDebts, type Debt, type Debtor } from '../api.ts';
 import { formatEuros } from '../../../shared/pricing.ts';
-import { Button, Sheet, useToast } from './ui.tsx';
+import { Button, NoteLine, Sheet, useToast } from './ui.tsx';
 import { MessagePanel } from './Message.tsx';
 
 /** Marks every unpaid month before `month` as paid for one person. */
@@ -34,9 +34,12 @@ export function PreviousDebts({ personId, month, debts, onSettled }: { personId:
       </p>
       <ul className="space-y-1 text-sm">
         {debts.map((d) => (
-          <li key={d.month} className="flex justify-between text-slate-300">
-            <span>{monthLabel(d.month)}</span>
-            <span className="tabular-nums">{formatEuros(d.dueCents)}</span>
+          <li key={d.month} className="text-slate-300">
+            <div className="flex justify-between">
+              <span>{monthLabel(d.month)}</span>
+              <span className="tabular-nums">{formatEuros(d.dueCents)}</span>
+            </div>
+            <NoteLine note={d.note} full />
           </li>
         ))}
         {debts.length > 1 && (

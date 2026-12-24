@@ -119,12 +119,12 @@ test('unpaid amounts from earlier months carry over, and can be settled', async 
   let d = (await call('POST', '/api/months', { month: '2026-12' })).body;
   const entry = (n: string) => d.entries.find((e: { name: string }) => e.name === n);
   assert.deepEqual(entry('Ana').previousDebts, [
-    { month: '2026-10', dueCents: 2000 },
-    { month: '2026-11', dueCents: 2500 },
+    { month: '2026-10', dueCents: 2000, note: null },
+    { month: '2026-11', dueCents: 2500, note: null },
   ]);
   assert.deepEqual(entry('Bruno').previousDebts, []);
   // Carla only played in October and isn't in December: listed separately
-  assert.deepEqual(d.otherDebtors, [{ personId: carla, name: 'Carla', phone: null, debts: [{ month: '2026-10', dueCents: 1000 }] }]);
+  assert.deepEqual(d.otherDebtors, [{ personId: carla, name: 'Carla', phone: null, debts: [{ month: '2026-10', dueCents: 1000, note: null }] }]);
   assert.equal(d.previousDebtCents, 2000 + 2500 + 1000);
 
   // later months don't count as "previous"
@@ -193,4 +193,25 @@ test('yearly summary: per-month totals and everything still owed', async () => {
   assert.deepEqual(s.owed.map((o: { name: string; owedCents: number }) => [o.name, o.owedCents]), [['Ana', 2000], ['Bruno', 2000]]);
   assert.equal((await call('GET', '/api/summary/2024')).body.months.length, 0);
   assert.equal((await call('GET', '/api/summary/abc')).status, 400);
+});
+
+test('notes per person per month', async () => {
+  const { call, person } = await setup();
+  const ana = await person('Ana');
+  await call('POST', '/api/months', { month: '2026-11' });
+  await call('PATCH', '/api/months/2026-11', { memberFeeCents: 2000 });
+  let d = (await call('PATCH', `/api/months/2026-11/entries/${ana}`, { note: '  paga para a semana  ' })).body;
+  assert.equal(d.entries[0].note, 'paga para a semana');
+  // other edits keep the note
+  d = (await call('PATCH', `/api/months/2026-11/entries/${ana}`, { sessions: 2 })).body;
+  assert.equal(d.entries[0].note, 'paga para a semana');
+  // not copied into the next month, but travels with the debt
+  d = (await call('POST', '/api/months', { month: '2026-12' })).body;
+  assert.equal(d.entries[0].note, null);
+  assert.deepEqual(d.entries[0].previousDebts, [{ month: '2026-11', dueCents: 2000, note: 'paga para a semana' }]);
+  const h = (await call('GET', `/api/people/${ana}/history`)).body;
+  assert.equal(h.history.find((x: { month: string }) => x.month === '2026-11').note, 'paga para a semana');
+  assert.equal((await call('PATCH', `/api/months/2026-11/entries/${ana}`, { note: 'x'.repeat(201) })).status, 400);
+  d = (await call('PATCH', `/api/months/2026-11/entries/${ana}`, { note: '   ' })).body;
+  assert.equal(d.entries[0].note, null);
 });

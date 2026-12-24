@@ -29,6 +29,9 @@ The interface is in Portuguese.
 - **Resumo** (yearly summary): received / expected / missing for the year, a month-by-month chart of
   received vs. expected (tap a month for its numbers, or open it), the same as a table, and everyone who
   still owes anything from any year, with the total.
+- **Notes** per person per month ("paga para a semana", "pagou em dinheiro ao João"): shown under the
+  name, in the person's history, with their carried-over debts and in the Resumo debt list. Private:
+  never included in WhatsApp messages or the copied list.
 - Tap the circle to mark paid / unpaid. "Copiar lista de quem falta pagar" copies a ready-to-paste
   WhatsApp message.
 

@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Check, ChevronLeft, ChevronRight, MessageCircle } from 'lucide-react';
-import { api, currentMonth, debtFrom, monthLabel, type YearSummary } from '../api.ts';
+import { api, currentMonth, debtFrom, latestNote, monthLabel, type YearSummary } from '../api.ts';
 import { formatEuros } from '../../../shared/pricing.ts';
 import { personalMessage } from '../message.ts';
 import { whatsappLink } from '../../../shared/phone.ts';
-import { cx } from './ui.tsx';
+import { cx, NoteLine } from './ui.tsx';
 
 // Chart colours: one green ramp (validated as an ordinal pair against the slate-900 surface):
 // the bright step is money received, the dim step is the track = what was expected.
@@ -240,6 +240,7 @@ function OwedList({ owed, total }: { owed: YearSummary['owed']; total: number })
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{o.name}</p>
                   <p className="text-xs text-slate-500">{o.debts.length === 1 ? monthLabel(o.debts[0]!.month) : debtFrom(o.debts, now).replace(/^de /, '').replace('anteriores', 'em falta')}</p>
+                  <NoteLine note={latestNote(o.debts)} />
                 </div>
                 {o.phone && text && (
                   <a

@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, ClipboardCopy, History, MessageCircle, Plus, Settings2, TriangleAlert } from 'lucide-react';
-import { api, ApiError, copyText, debtFrom, monthLabel, shiftMonth, sumDebts, type Debtor, type Entry, type MonthDetail } from '../api.ts';
+import { api, ApiError, copyText, debtFrom, latestNote, monthLabel, shiftMonth, sumDebts, type Debtor, type Entry, type MonthDetail } from '../api.ts';
 import { formatEuros } from '../../../shared/pricing.ts';
-import { Button, cx, PaidToggle, useToast } from './ui.tsx';
+import { Button, cx, NoteLine, PaidToggle, useToast } from './ui.tsx';
 import { SettingsSheet } from './SettingsSheet.tsx';
 import { EntrySheet } from './EntrySheet.tsx';
 import { AddPeopleSheet } from './AddPeopleSheet.tsx';
@@ -264,6 +264,7 @@ function Row({ e, month, onOpen, onToggle }: { e: Entry; month: string; onOpen: 
     <li onClick={onOpen} className="flex cursor-pointer items-center gap-3 px-4 py-2.5 active:bg-slate-800">
       <div className="min-w-0 flex-1">
         <p className={cx('truncate font-medium', e.paid && 'text-slate-400')}>{e.name}</p>
+        <NoteLine note={e.note} />
         {e.previousDebts.length > 0 && (
           <p className="text-xs font-medium text-rose-300">
             + {formatEuros(sumDebts(e.previousDebts))} {debtFrom(e.previousDebts, month)}
@@ -289,6 +290,7 @@ function DebtorRow({ d, month, onOpen }: { d: Debtor; month: string; onOpen: () 
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">{d.name}</p>
         <p className="text-xs text-slate-500">Não está neste mês</p>
+        <NoteLine note={latestNote(d.debts)} />
       </div>
       <WhatsAppQuick phone={d.phone} text={personalMessage({ name: d.name, month, current: null, previousDebts: d.debts })} />
       <span className="text-right text-sm font-semibold text-rose-300 tabular-nums">

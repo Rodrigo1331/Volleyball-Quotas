@@ -37,6 +37,8 @@ const MIGRATIONS: string[] = [
   `,
   // 2: optional phone number (international digits, no "+") for WhatsApp messages
   `ALTER TABLE people ADD COLUMN phone TEXT CHECK (phone IS NULL OR phone GLOB '[1-9]*')`,
+  // 3: a private note per person per month ("paga para a semana")
+  `ALTER TABLE entries ADD COLUMN note TEXT CHECK (note IS NULL OR length(note) BETWEEN 1 AND 200)`,
 ];
 
 export function openDatabase(file: string): DB {

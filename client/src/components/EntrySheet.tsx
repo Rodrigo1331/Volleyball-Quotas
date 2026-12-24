@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Minus, Plus, RotateCcw, UserMinus } from 'lucide-react';
 import { api, monthLabel, type Entry, type MonthDetail } from '../api.ts';
 import { automaticDueCents, formatEuros, memberShareCents, type PersonType } from '../../../shared/pricing.ts';
-import { Button, Field, MoneyInput, Segmented, Sheet, cx } from './ui.tsx';
+import { Button, Field, MoneyInput, Segmented, Sheet, cx, inputClass } from './ui.tsx';
 import { useMonthMutation } from './MonthView.tsx';
 import { PreviousDebts } from './Debts.tsx';
 import { MessagePanel } from './Message.tsx';
@@ -14,6 +14,7 @@ export function EntrySheet({ entry, data, onClose }: { entry: Entry; data: Month
   const [custom, setCustom] = useState(entry.overrideCents != null);
   const [override, setOverride] = useState<number | null>(entry.overrideCents);
   const [paid, setPaid] = useState(entry.paid);
+  const [note, setNote] = useState(entry.note ?? '');
 
   // the member share depends on how many members there are, which changes if this person switches type
   const memberDelta = (type === 'member' ? 1 : 0) - (entry.type === 'member' ? 1 : 0);
@@ -22,7 +23,7 @@ export function EntrySheet({ entry, data, onClose }: { entry: Entry; data: Month
   const finalCents = custom ? override : automatic;
 
   const save = useMonthMutation(month, () =>
-    api.updateEntry(month, entry.personId, { type, sessions, overrideCents: custom ? override : null, paid }),
+    api.updateEntry(month, entry.personId, { type, sessions, overrideCents: custom ? override : null, paid, note }),
   );
   const remove = useMonthMutation(month, () => api.removeEntry(month, entry.personId));
 
@@ -99,6 +100,17 @@ export function EntrySheet({ entry, data, onClose }: { entry: Entry; data: Month
           <span>{paid ? 'Pago' : 'Por pagar'}</span>
           <span className="tabular-nums">{finalCents == null ? '—' : formatEuros(finalCents)}</span>
         </button>
+
+        <Field label="Nota (só para ti)" hint={note.length > 150 ? `${note.length}/200` : undefined}>
+          <textarea
+            className={cx(inputClass, 'resize-none py-3 text-sm')}
+            rows={2}
+            maxLength={200}
+            placeholder="Ex.: paga para a semana, pagou em dinheiro ao João…"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </Field>
 
         <PreviousDebts personId={entry.personId} month={month} debts={entry.previousDebts} />
 

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, StickyNote, X } from 'lucide-react';
 import { centsToInput, parseEuros } from '../../../shared/pricing.ts';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
@@ -192,5 +192,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         </div>
       )}
     </ToastCtx.Provider>
+  );
+}
+
+/** One-line private note under a name (cut short; the full text is in the person's sheet). */
+export function NoteLine({ note, full }: { note: string | null | undefined; full?: boolean }) {
+  if (!note) return null;
+  return (
+    <p className="flex min-w-0 items-start gap-1 text-xs text-sky-200/80 italic">
+      <StickyNote size={12} className="mt-0.5 shrink-0" />
+      <span className={full ? 'break-words' : 'truncate'}>{note}</span>
+    </p>
   );
 }

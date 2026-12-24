@@ -36,6 +36,8 @@ export interface Entry {
   dueCents: number;
   paid: boolean;
   paidAt: string | null;
+  /** Private note for this person in this month. */
+  note: string | null;
   /** Unpaid amounts from earlier months, oldest first. */
   previousDebts: Debt[];
 }
@@ -43,6 +45,7 @@ export interface Entry {
 export interface Debt {
   month: string;
   dueCents: number;
+  note: string | null;
 }
 
 /** Someone who still owes from earlier months but isn't in this month. */
@@ -68,7 +71,7 @@ const notFound = (what: string) => new HttpError(404, `${what} não encontrado`)
 
 type PersonRow = { id: number; name: string; default_type: PersonType; archived: number; phone: string | null };
 type MonthRow = { month: string; pricing_mode: 'fixed' | 'total'; member_fee_cents: number; total_cents: number; session_price_cents: number };
-type EntryRow = { person_id: number; name: string; phone: string | null; type: PersonType; sessions: number; override_cents: number | null; paid: number; paid_at: string | null };
+type EntryRow = { person_id: number; name: string; phone: string | null; type: PersonType; sessions: number; override_cents: number | null; paid: number; paid_at: string | null; note: string | null };
 
 const toPerson = (r: PersonRow): Person => ({ id: r.id, name: r.name, defaultType: r.default_type, archived: r.archived === 1, phone: r.phone });
 const toSettings = (r: MonthRow): MonthSettings => ({
@@ -93,7 +96,7 @@ function monthBase(db: DB, month: string) {
   const settings = toSettings(row);
   const rows = db
     .prepare(
-      `SELECT e.person_id, p.name, p.phone, e.type, e.sessions, e.override_cents, e.paid, e.paid_at
+      `SELECT e.person_id, p.name, p.phone, e.type, e.sessions, e.override_cents, e.paid, e.paid_at, e.note
          FROM entries e JOIN people p ON p.id = e.person_id
         WHERE e.month = ? ORDER BY p.name COLLATE NOCASE`,
     )
@@ -112,6 +115,7 @@ function monthBase(db: DB, month: string) {
     dueCents: dueCents(pricing[i]!, share, settings),
     paid: r.paid === 1,
     paidAt: r.paid_at,
+    note: r.note,
   }));
   return { month, settings, summary, entries };
 }
@@ -126,7 +130,7 @@ function debtsBefore(db: DB, month: string): Map<number, { name: string; phone: 
     for (const e of monthBase(db, m).entries) {
       if (e.paid || e.dueCents === 0) continue;
       const d = out.get(e.personId) ?? { name: e.name, phone: e.phone, debts: [] };
-      d.debts.push({ month: m, dueCents: e.dueCents });
+      d.debts.push({ month: m, dueCents: e.dueCents, note: e.note });
       out.set(e.personId, d);
     }
   }
@@ -178,7 +182,18 @@ const updateSettings = z.object({
   sessionPriceCents: cents.optional(),
 });
 const addEntry = z.object({ personId: z.number().int().positive(), type: personType.optional(), sessions: z.number().int().min(0).max(100).optional() });
+// trimmed; "" or null removes the note
+const note = z
+  .string()
+  .max(400)
+  .nullable()
+  .transform((v, ctx) => {
+    const t = v?.trim() ?? '';
+    if (t.length > 200) ctx.addIssue({ code: 'custom', message: 'A nota pode ter no máximo 200 caracteres' });
+    return t === '' ? null : t;
+  });
 const updateEntry = z.object({
+  note: note.optional(),
   type: personType.optional(),
   sessions: z.number().int().min(0).max(100).optional(),
   overrideCents: cents.nullable().optional(),
@@ -255,7 +270,7 @@ export async function buildApp(opts: { db: DB; clientDistPath?: string; logger?:
     const history = months.map(({ month }) => {
       const detail = monthBase(db, month);
       const entry = detail.entries.find((e) => e.personId === id)!;
-      return { month, type: entry.type, sessions: entry.sessions, dueCents: entry.dueCents, paid: entry.paid, paidAt: entry.paidAt };
+      return { month, type: entry.type, sessions: entry.sessions, dueCents: entry.dueCents, paid: entry.paid, paidAt: entry.paidAt, note: entry.note };
     });
     const owedCents = history.filter((h) => !h.paid).reduce((s, h) => s + h.dueCents, 0);
     return { person: toPerson(row), owedCents, history };
@@ -374,17 +389,18 @@ export async function buildApp(opts: { db: DB; clientDistPath?: string; logger?:
     const { month, personId } = parse(entryParam, req.params);
     const body = parse(updateEntry, req.body);
     const row = db.prepare('SELECT * FROM entries WHERE month = ? AND person_id = ?').get(month, personId) as
-      | { type: PersonType; sessions: number; override_cents: number | null; paid: number; paid_at: string | null }
+      | { type: PersonType; sessions: number; override_cents: number | null; paid: number; paid_at: string | null; note: string | null }
       | undefined;
     if (!row) throw notFound('Registo');
     const paid = body.paid === undefined ? row.paid : Number(body.paid);
     const paidAt = paid === 1 ? (row.paid === 1 ? row.paid_at : new Date().toISOString()) : null;
-    db.prepare('UPDATE entries SET type = ?, sessions = ?, override_cents = ?, paid = ?, paid_at = ? WHERE month = ? AND person_id = ?').run(
+    db.prepare('UPDATE entries SET type = ?, sessions = ?, override_cents = ?, paid = ?, paid_at = ?, note = ? WHERE month = ? AND person_id = ?').run(
       body.type ?? row.type,
       body.sessions ?? row.sessions,
       body.overrideCents === undefined ? row.override_cents : body.overrideCents,
       paid,
       paidAt,
+      body.note === undefined ? row.note : body.note,
       month,
       personId,
     );
