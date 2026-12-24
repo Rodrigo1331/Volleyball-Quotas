@@ -24,7 +24,10 @@ export function useSavePhone(personId: number) {
 type ContactInfo = { name?: string[]; tel?: string[] };
 type ContactsManager = { select(props: ('name' | 'tel')[], opts?: { multiple?: boolean }): Promise<ContactInfo[]> };
 const contacts = (navigator as Navigator & { contacts?: ContactsManager }).contacts;
-export const canPickContact = typeof contacts?.select === 'function';
+// Brave has the API in its engine but the Android app can't get the Contacts permission, so the
+// picker always fails there; Brave identifies itself through navigator.brave.
+const isBrave = 'brave' in navigator;
+export const canPickContact = typeof contacts?.select === 'function' && !isBrave;
 
 /** Best number of a contact: prefer a Portuguese mobile, then any valid number. */
 function bestNumber(tels: string[]): string | undefined {
