@@ -1,0 +1,86 @@
+import type { Entry, Person } from '../../server/app.ts';
+import type { MonthSettings, MonthSummary, PersonType } from '../../shared/pricing.ts';
+
+export type { Entry, Person };
+
+export interface MonthDetail {
+  month: string;
+  settings: MonthSettings;
+  summary: MonthSummary;
+  entries: Entry[];
+}
+export interface MonthListItem { month: string; summary: MonthSummary }
+export interface HistoryItem { month: string; type: PersonType; sessions: number; dueCents: number; paid: boolean; paidAt: string | null }
+export interface PersonHistory { person: Person; owedCents: number; history: HistoryItem[] }
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (res.status === 204) return undefined as T;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, data.error ?? `Erro ${res.status}`);
+  return data as T;
+}
+
+export const api = {
+  people: () => request<Person[]>('GET', '/api/people'),
+  createPerson: (name: string, defaultType: PersonType) => request<Person>('POST', '/api/people', { name, defaultType }),
+  updatePerson: (id: number, patch: Partial<Pick<Person, 'name' | 'defaultType' | 'archived'>>) =>
+    request<Person>('PATCH', `/api/people/${id}`, patch),
+  history: (id: number) => request<PersonHistory>('GET', `/api/people/${id}/history`),
+
+  months: () => request<MonthListItem[]>('GET', '/api/months'),
+  month: (m: string) => request<MonthDetail>('GET', `/api/months/${m}`),
+  createMonth: (m: string) => request<MonthDetail>('POST', '/api/months', { month: m }),
+  updateMonth: (m: string, s: Partial<MonthSettings>) => request<MonthDetail>('PATCH', `/api/months/${m}`, s),
+  deleteMonth: (m: string) => request<void>('DELETE', `/api/months/${m}`),
+  addEntry: (m: string, personId: number, type?: PersonType) => request<MonthDetail>('POST', `/api/months/${m}/entries`, { personId, type }),
+  updateEntry: (m: string, personId: number, patch: Partial<Pick<Entry, 'type' | 'sessions' | 'overrideCents' | 'paid'>>) =>
+    request<MonthDetail>('PATCH', `/api/months/${m}/entries/${personId}`, patch),
+  removeEntry: (m: string, personId: number) => request<MonthDetail>('DELETE', `/api/months/${m}/entries/${personId}`),
+};
+
+// ---- month helpers ("YYYY-MM")
+export const currentMonth = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+export const shiftMonth = (m: string, delta: number) => {
+  const [y, mo] = m.split('-').map(Number) as [number, number];
+  const d = new Date(y, mo - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+export const monthLabel = (m: string) => {
+  const [y, mo] = m.split('-').map(Number) as [number, number];
+  const name = new Date(y, mo - 1, 1).toLocaleDateString('pt-PT', { month: 'long' });
+  return `${name[0]!.toUpperCase()}${name.slice(1)} ${y}`;
+};
+
+export async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // http:// on the LAN has no clipboard API; fall back to the old way
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  }
+}

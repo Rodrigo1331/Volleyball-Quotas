@@ -1,0 +1,9 @@
+services:
+  quotas:
+    build: .
+    container_name: volleyball-quotas
+    restart: unless-stopped
+    ports:
+      - "8080:3000"
+    volumes:
+      - ./data:/data
