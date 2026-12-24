@@ -23,7 +23,16 @@ export default function App() {
   }, []);
   const go = (tab: Tab, month = state.month) => {
     const hash = tab === 'people' ? '#people' : `#month/${month}`;
-    if (location.hash !== hash) history.replaceState(null, '', hash);
+    if (location.hash === hash) return;
+    if (tab === 'people') {
+      // a real step, so the phone's back button returns to the month instead of closing the app
+      history.pushState({ tab: 'people' }, '', hash);
+    } else if (state.tab === 'people' && history.state?.tab === 'people') {
+      history.back(); // undo that step; the hashchange listener updates the screen
+      return;
+    } else {
+      history.replaceState(null, '', hash); // moving between months doesn't pile up history
+    }
     setState({ tab, month });
     window.scrollTo(0, 0);
   };

@@ -113,7 +113,7 @@ function NewPerson({ onDone }: { onDone: () => void }) {
       }}
     >
       <input className={inputClass} placeholder="Nome" autoFocus autoCapitalize="words" value={name} onChange={(e) => setName(e.target.value)} />
-      <PhoneInput value={phone} onChange={setPhone} />
+      <PhoneInput value={phone} onChange={setPhone} onPickName={(n) => setName((cur) => cur.trim() || n)} />
       <Segmented<PersonType>
         value={type}
         onChange={setType}

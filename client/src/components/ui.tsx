@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, X } from 'lucide-react';
 import { centsToInput, parseEuros } from '../../../shared/pricing.ts';
 
@@ -6,17 +6,56 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
 
 // ---------------------------------------------------------------- bottom sheet
 
-export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+// When we remove our own history entry (sheet closed by a button), the resulting popstate must not
+// close whatever is open next.
+let ignoredPops = 0;
+window.addEventListener('popstate', (e) => {
+  if (ignoredPops > 0) {
+    ignoredPops--;
+    e.stopImmediatePropagation();
+  }
+}, true);
+
+/**
+ * While `open`, adds a history entry so the phone's back button calls `onClose` instead of leaving
+ * the app. Closing any other way removes that entry again.
+ */
+export function useBackToClose(open: boolean, onClose: () => void) {
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    history.pushState({ ...history.state, overlay: true }, '');
+    let poppedByBack = false;
+    const onPop = () => {
+      poppedByBack = true;
+      close.current();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      if (!poppedByBack && history.state?.overlay) {
+        ignoredPops++;
+        history.back();
+      }
+    };
+  }, [open]);
+}
+
+export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+  useBackToClose(open, onClose);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
     window.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
     return () => {
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = '';
     };
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={title}>

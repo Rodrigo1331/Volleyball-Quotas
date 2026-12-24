@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Copy, MessageCircle, Phone } from 'lucide-react';
+import { BookUser, Copy, MessageCircle, Phone } from 'lucide-react';
 import { api, copyText } from '../api.ts';
 import { personalMessage, type Owed } from '../message.ts';
 import { formatPhone, normalizePhone, whatsappLink } from '../../../shared/phone.ts';
@@ -20,29 +20,81 @@ export function useSavePhone(personId: number) {
   });
 }
 
-/** Phone input that accepts "912 345 678" or "+44 …"; shows whether it's valid. */
-export function PhoneInput({ value, onChange, autoFocus, onEnter }: { value: string; onChange: (v: string) => void; autoFocus?: boolean; onEnter?: () => void }) {
+// Contact Picker API: Chrome on Android, over HTTPS only. Not in the TS DOM types yet.
+type ContactInfo = { name?: string[]; tel?: string[] };
+type ContactsManager = { select(props: ('name' | 'tel')[], opts?: { multiple?: boolean }): Promise<ContactInfo[]> };
+const contacts = (navigator as Navigator & { contacts?: ContactsManager }).contacts;
+export const canPickContact = typeof contacts?.select === 'function';
+
+/** Best number of a contact: prefer a Portuguese mobile, then any valid number. */
+function bestNumber(tels: string[]): string | undefined {
+  const valid = tels.filter((t) => normalizePhone(t));
+  return valid.find((t) => /^3519/.test(normalizePhone(t)!)) ?? valid[0];
+}
+
+/**
+ * Phone input that accepts "912 345 678" or "+44 …"; shows whether it's valid. On phones that
+ * support it, a button opens the contact list; `onPickName` also receives the contact's name.
+ */
+export function PhoneInput({
+  value,
+  onChange,
+  autoFocus,
+  onEnter,
+  onPickName,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  autoFocus?: boolean;
+  onEnter?: () => void;
+  onPickName?: (name: string) => void;
+}) {
+  const toast = useToast();
   const invalid = value.trim() !== '' && normalizePhone(value) == null;
+  const pick = async () => {
+    try {
+      const [c] = await contacts!.select(['name', 'tel']);
+      if (!c) return; // cancelled
+      const tel = bestNumber(c.tel ?? []);
+      if (!tel) return toast('Esse contacto não tem um número válido', 'error');
+      onChange(tel);
+      if (c.name?.[0]) onPickName?.(c.name[0]);
+    } catch {
+      toast('Não foi possível abrir os contactos', 'error');
+    }
+  };
   return (
-    <input
-      className={cx(inputClass, invalid && 'border-rose-500')}
-      type="tel"
-      inputMode="tel"
-      autoComplete="tel"
-      autoFocus={autoFocus}
-      placeholder="Telemóvel (opcional)"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      onKeyDown={
-        onEnter &&
-        ((e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault(); // don't submit a surrounding form
-            onEnter();
-          }
-        })
-      }
-    />
+    <div className="relative min-w-0 flex-1">
+      <input
+        className={cx(inputClass, invalid && 'border-rose-500', canPickContact && 'pr-12')}
+        type="tel"
+        inputMode="tel"
+        autoComplete="tel"
+        autoFocus={autoFocus}
+        placeholder="Telemóvel (opcional)"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={
+          onEnter &&
+          ((e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault(); // don't submit a surrounding form
+              onEnter();
+            }
+          })
+        }
+      />
+      {canPickContact && (
+        <button
+          type="button"
+          onClick={pick}
+          aria-label="Escolher dos contactos"
+          className="absolute top-1/2 right-1.5 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-amber-300 active:bg-slate-800"
+        >
+          <BookUser size={20} />
+        </button>
+      )}
+    </div>
   );
 }
 

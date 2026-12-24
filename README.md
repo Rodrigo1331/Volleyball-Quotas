@@ -24,7 +24,7 @@ The interface is in Portuguese.
   and can be marked as paid from there in one tap.
 - **Personal WhatsApp reminders**: each person who owes gets a ready-made message with their name,
   what they owe this month and any older debts (editable before sending). With a phone number saved
-  (optional, `912 345 678` assumes +351), it opens their WhatsApp chat with the text typed in, also from a
+  (optional, `912 345 678` assumes +351; on Android it can be picked from the phone's contacts), it opens their WhatsApp chat with the text typed in, also from a
   button right on the list; without one, WhatsApp asks who to send it to.
 - Tap the circle to mark paid / unpaid. "Copiar lista de quem falta pagar" copies a ready-to-paste
   WhatsApp message.
