@@ -32,6 +32,9 @@ The interface is in Portuguese.
 - **Notes** per person per month ("paga para a semana", "pagou em dinheiro ao João"): shown under the
   name, in the person's history, with their carried-over debts and in the Resumo debt list. Private:
   never included in WhatsApp messages or the copied list.
+- **Excel export** per year (button at the bottom of Resumo): `Volleyball Quotas 2026.xlsx` with a summary
+  sheet (totals as formulas), a person × month grid (green = paid, red = unpaid) and every payment with
+  filters. Notes and phone numbers are not exported.
 - Tap the circle to mark paid / unpaid. "Copiar lista de quem falta pagar" copies a ready-to-paste
   WhatsApp message.
 

@@ -215,3 +215,24 @@ test('notes per person per month', async () => {
   d = (await call('PATCH', `/api/months/2026-11/entries/${ana}`, { note: '   ' })).body;
   assert.equal(d.entries[0].note, null);
 });
+
+test('Excel export of a year', async () => {
+  const { app, call, person } = await setup();
+  const ana = await person('Ana');
+  await person('Bruno');
+  await call('POST', '/api/months', { month: '2026-11' });
+  await call('PATCH', '/api/months/2026-11', { memberFeeCents: 2000 });
+  await call('PATCH', `/api/months/2026-11/entries/${ana}`, { paid: true, note: 'segredo' });
+  const res = await app.inject({ method: 'GET', url: '/api/export/2026' });
+  assert.equal(res.statusCode, 200);
+  assert.match(String(res.headers['content-disposition']), /Volleyball Quotas 2026\.xlsx/);
+  const buf = res.rawPayload;
+  assert.equal(buf.subarray(0, 2).toString(), 'PK'); // a zip, i.e. an .xlsx
+  // unzip and check the sheets and some content
+  const { unzipSync, strFromU8 } = await import('fflate');
+  const files = unzipSync(new Uint8Array(buf));
+  const all = Object.entries(files).map(([, v]) => strFromU8(v)).join('\n');
+  for (const s of ['Resumo 2026', 'Por pessoa', 'Pagamentos', 'Novembro', 'Ana', 'Bruno']) assert.ok(all.includes(s), s);
+  assert.ok(!all.includes('segredo'), 'notes must not be exported');
+  assert.equal((await call('GET', '/api/export/2025')).status, 404);
+});

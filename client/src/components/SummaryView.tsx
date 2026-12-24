@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Check, ChevronLeft, ChevronRight, MessageCircle } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, FileSpreadsheet, MessageCircle } from 'lucide-react';
 import { api, currentMonth, debtFrom, latestNote, monthLabel, type YearSummary } from '../api.ts';
 import { formatEuros } from '../../../shared/pricing.ts';
 import { personalMessage } from '../message.ts';
@@ -68,6 +68,13 @@ function SummaryBody({ data, openMonth }: { data: YearSummary; openMonth: (m: st
           </div>
           <MonthChart data={data} openMonth={openMonth} />
           <MonthTable months={months} openMonth={openMonth} />
+          <a
+            href={`/api/export/${year}`}
+            download={`Volleyball Quotas ${year}.xlsx`}
+            className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-slate-800 px-4 font-medium text-slate-100 active:scale-[.98]"
+          >
+            <FileSpreadsheet size={18} className="text-emerald-400" /> Exportar {year} para Excel
+          </a>
         </>
       )}
       <OwedList owed={owed} total={owedTotalCents} />

@@ -5,6 +5,7 @@ import fastifyStatic from '@fastify/static';
 import { z } from 'zod';
 import { transaction, type DB } from './db.ts';
 import { normalizePhone } from '../shared/phone.ts';
+import { yearWorkbook } from './export.ts';
 import {
   MONTH_RE,
   automaticDueCents,
@@ -318,6 +319,19 @@ export async function buildApp(opts: { db: DB; clientDistPath?: string; logger?:
       owed,
       owedTotalCents: owed.reduce((t, o) => t + o.owedCents, 0),
     };
+  });
+
+  // ---- Excel export of one year
+  app.get('/api/export/:year', async (req, reply) => {
+    const { year } = parse(z.object({ year: z.coerce.number().int().min(2000).max(2100) }), req.params);
+    const rows = db.prepare('SELECT month FROM months WHERE month GLOB ? ORDER BY month').all(`${year}-*`) as { month: string }[];
+    if (rows.length === 0) throw new HttpError(404, `Não há meses registados em ${year}`);
+    const file = await yearWorkbook(year, rows.map(({ month }) => monthBase(db, month)));
+    return reply
+      .header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      .header('Content-Disposition', `attachment; filename="Volleyball Quotas ${year}.xlsx"`)
+      .header('Cache-Control', 'no-store')
+      .send(file);
   });
 
   // ---- months
