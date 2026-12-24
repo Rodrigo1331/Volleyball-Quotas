@@ -145,6 +145,7 @@ function PersonDetail({ person }: { person: Person }) {
       qc.invalidateQueries({ queryKey: ['people'] });
       qc.invalidateQueries({ queryKey: ['month'] });
       qc.invalidateQueries({ queryKey: ['history', person.id] });
+      qc.invalidateQueries({ queryKey: ['summary'] });
     },
     onError: (e) => toast(e.message, 'error'),
   });

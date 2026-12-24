@@ -272,6 +272,39 @@ export async function buildApp(opts: { db: DB; clientDistPath?: string; logger?:
     return { settled: Number(r.changes) };
   });
 
+  // ---- yearly summary: collected vs expected per month, plus everything still owed (all years)
+  app.get('/api/summary/:year', async (req) => {
+    const { year } = parse(z.object({ year: z.coerce.number().int().min(2000).max(2100) }), req.params);
+    const rows = db
+      .prepare("SELECT month FROM months WHERE month GLOB ? ORDER BY month")
+      .all(`${year}-*`) as { month: string }[];
+    const months = rows.map(({ month }) => {
+      const { summary: s } = monthBase(db, month);
+      return {
+        month,
+        expectedCents: s.expectedCents,
+        collectedCents: s.collectedCents,
+        missingCents: s.missingCents,
+        paidCount: s.paidCount,
+        unpaidCount: s.unpaidCount,
+      };
+    });
+    const total = (k: 'expectedCents' | 'collectedCents' | 'missingCents') => months.reduce((t, m) => t + m[k], 0);
+    const years = (db.prepare('SELECT DISTINCT substr(month, 1, 4) AS y FROM months ORDER BY y').all() as { y: string }[]).map((r) => Number(r.y));
+    // '9999-99' sorts after every real month, so this is every unpaid amount ever
+    const owed = [...debtsBefore(db, '9999-99')]
+      .map(([personId, d]) => ({ personId, name: d.name, phone: d.phone, owedCents: sumDebts(d.debts), debts: d.debts }))
+      .sort((a, b) => b.owedCents - a.owedCents || a.name.localeCompare(b.name, 'pt'));
+    return {
+      year,
+      years,
+      months,
+      totals: { expectedCents: total('expectedCents'), collectedCents: total('collectedCents'), missingCents: total('missingCents') },
+      owed,
+      owedTotalCents: owed.reduce((t, o) => t + o.owedCents, 0),
+    };
+  });
+
   // ---- months
   app.get('/api/months', async () => {
     const rows = db.prepare('SELECT month FROM months ORDER BY month DESC').all() as { month: string }[];

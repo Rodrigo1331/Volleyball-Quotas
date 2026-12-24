@@ -31,6 +31,7 @@ function SettingsForm({ data, onClose, onDeleted }: { data: MonthDetail; onClose
     onSuccess: () => {
       qc.removeQueries({ queryKey: ['month', month] });
       qc.invalidateQueries({ queryKey: ['months'] });
+      qc.invalidateQueries({ queryKey: ['summary'] });
       qc.invalidateQueries({ queryKey: ['history'] });
       onClose();
       onDeleted();

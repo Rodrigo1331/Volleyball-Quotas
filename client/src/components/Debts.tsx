@@ -15,6 +15,7 @@ export function useSettle(month: string) {
       // older months changed too, so refresh every cached month
       qc.invalidateQueries({ queryKey: ['month'] });
       qc.invalidateQueries({ queryKey: ['months'] });
+      qc.invalidateQueries({ queryKey: ['summary'] });
       qc.invalidateQueries({ queryKey: ['history'] });
       toast('Dívida anterior marcada como paga');
     },

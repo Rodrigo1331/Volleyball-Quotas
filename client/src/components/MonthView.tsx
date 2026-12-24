@@ -22,6 +22,7 @@ export function useMonthMutation<V>(month: string, fn: (v: V) => Promise<MonthDe
     onSuccess: (data) => {
       qc.setQueryData(['month', month], data);
       qc.invalidateQueries({ queryKey: ['months'] });
+      qc.invalidateQueries({ queryKey: ['summary'] });
       qc.invalidateQueries({ queryKey: ['history'] });
     },
     onError: (e) => toast(e.message, 'error'),
@@ -68,6 +69,7 @@ function CreateMonth({ month }: { month: string }) {
     onSuccess: (d) => {
       qc.setQueryData(['month', month], d);
       qc.invalidateQueries({ queryKey: ['months'] });
+      qc.invalidateQueries({ queryKey: ['summary'] });
     },
     onError: (e) => toast(e.message, 'error'),
   });

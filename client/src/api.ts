@@ -17,6 +17,16 @@ export interface MonthListItem { month: string; summary: MonthSummary }
 export interface HistoryItem { month: string; type: PersonType; sessions: number; dueCents: number; paid: boolean; paidAt: string | null }
 export interface PersonHistory { person: Person; owedCents: number; history: HistoryItem[] }
 
+export interface YearSummary {
+  year: number;
+  years: number[];
+  months: { month: string; expectedCents: number; collectedCents: number; missingCents: number; paidCount: number; unpaidCount: number }[];
+  totals: { expectedCents: number; collectedCents: number; missingCents: number };
+  /** Everyone who still owes anything, from any year, biggest first. */
+  owed: { personId: number; name: string; phone: string | null; owedCents: number; debts: Debt[] }[];
+  owedTotalCents: number;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -46,6 +56,7 @@ export const api = {
   history: (id: number) => request<PersonHistory>('GET', `/api/people/${id}/history`),
 
   months: () => request<MonthListItem[]>('GET', '/api/months'),
+  summary: (year: number) => request<YearSummary>('GET', `/api/summary/${year}`),
   month: (m: string) => request<MonthDetail>('GET', `/api/months/${m}`),
   createMonth: (m: string) => request<MonthDetail>('POST', '/api/months', { month: m }),
   updateMonth: (m: string, s: Partial<MonthSettings>) => request<MonthDetail>('PATCH', `/api/months/${m}`, s),

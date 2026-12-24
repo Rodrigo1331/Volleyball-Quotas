@@ -166,3 +166,31 @@ test('Android contact numbers with invisible marks are accepted', async () => {
   assert.equal(normalizePhone('961 234 567'), '351961234567');
   assert.equal(normalizePhone('+44+77'), null);
 });
+
+test('yearly summary: per-month totals and everything still owed', async () => {
+  const { call, person } = await setup();
+  const ana = await person('Ana');
+  const bruno = await person('Bruno');
+  await call('POST', '/api/months', { month: '2025-12' });
+  await call('PATCH', '/api/months/2025-12', { memberFeeCents: 2000 });
+  await call('PATCH', `/api/months/2025-12/entries/${bruno}`, { paid: true }); // Ana owes 20 from last year
+  await call('POST', '/api/months', { month: '2026-01' });
+  await call('PATCH', `/api/months/2026-01/entries/${ana}`, { paid: true }); // Bruno owes 20
+  await call('POST', '/api/months', { month: '2026-02' });
+  await call('PATCH', '/api/months/2026-02', { memberFeeCents: 2500 });
+  await call('PATCH', `/api/months/2026-02/entries/${ana}`, { paid: true });
+  await call('PATCH', `/api/months/2026-02/entries/${bruno}`, { paid: true });
+
+  const s = (await call('GET', '/api/summary/2026')).body;
+  assert.deepEqual(s.years, [2025, 2026]);
+  assert.deepEqual(s.months.map((m: { month: string; collectedCents: number; expectedCents: number }) => [m.month, m.collectedCents, m.expectedCents]), [
+    ['2026-01', 2000, 4000],
+    ['2026-02', 5000, 5000],
+  ]);
+  assert.deepEqual(s.totals, { expectedCents: 9000, collectedCents: 7000, missingCents: 2000 });
+  // owed covers every year, biggest first
+  assert.equal(s.owedTotalCents, 4000);
+  assert.deepEqual(s.owed.map((o: { name: string; owedCents: number }) => [o.name, o.owedCents]), [['Ana', 2000], ['Bruno', 2000]]);
+  assert.equal((await call('GET', '/api/summary/2024')).body.months.length, 0);
+  assert.equal((await call('GET', '/api/summary/abc')).status, 400);
+});

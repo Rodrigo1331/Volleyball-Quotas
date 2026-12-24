@@ -26,6 +26,9 @@ The interface is in Portuguese.
   what they owe this month and any older debts (editable before sending). With a phone number saved
   (optional, `912 345 678` assumes +351; on Android it can be picked from the phone's contacts in Chrome; not in Brave, which can't get that permission), it opens their WhatsApp chat with the text typed in, also from a
   button right on the list; without one, WhatsApp asks who to send it to.
+- **Resumo** (yearly summary): received / expected / missing for the year, a month-by-month chart of
+  received vs. expected (tap a month for its numbers, or open it), the same as a table, and everyone who
+  still owes anything from any year, with the total.
 - Tap the circle to mark paid / unpaid. "Copiar lista de quem falta pagar" copies a ready-to-paste
   WhatsApp message.
 

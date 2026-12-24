@@ -15,6 +15,7 @@ export function useSavePhone(personId: number) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['people'] });
       qc.invalidateQueries({ queryKey: ['month'] });
+      qc.invalidateQueries({ queryKey: ['summary'] });
     },
     onError: (e) => toast(e.message, 'error'),
   });
