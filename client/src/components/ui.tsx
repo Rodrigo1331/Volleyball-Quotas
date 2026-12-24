@@ -175,7 +175,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const show = useCallback((msg: string, kind: 'ok' | 'error' = 'ok') => setToast({ msg, kind, id: Date.now() }), []);
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 2600);
+    const t = setTimeout(() => setToast(null), Math.max(2600, toast.msg.length * 70));
     return () => clearTimeout(t);
   }, [toast]);
   return (

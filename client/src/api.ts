@@ -84,6 +84,16 @@ export const debtFrom = (debts: Debt[], current: string) =>
 
 export const sumDebts = (debts: Debt[]) => debts.reduce((s, d) => s + d.dueCents, 0);
 
+/** Sends an error from the browser to the server log (best effort, never throws). */
+export function reportClientError(context: string, error: unknown) {
+  const e = error instanceof Error ? error : new Error(String(error));
+  fetch('/api/client-error', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ context, name: e.name, message: e.message.slice(0, 1000), userAgent: navigator.userAgent.slice(0, 400) }),
+  }).catch(() => {});
+}
+
 export async function copyText(text: string) {
   try {
     await navigator.clipboard.writeText(text);

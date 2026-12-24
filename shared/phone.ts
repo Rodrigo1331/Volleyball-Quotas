@@ -5,7 +5,9 @@
 
 /** Normalizes what was typed; returns null if it isn't a plausible number. Portuguese numbers may omit +351. */
 export function normalizePhone(input: string): string | null {
-  let s = input.trim().replace(/[\s.\-()/]/g, '');
+  // Android contacts often wrap numbers in invisible direction marks (U+202A…) and use odd spaces,
+  // so keep only digits and a leading "+".
+  let s = input.trim().replace(/[^\d+]/g, '').replace(/(?!^)\+/g, '');
   if (s.startsWith('+')) s = s.slice(1);
   else if (s.startsWith('00')) s = s.slice(2);
   else if (/^[29]\d{8}$/.test(s)) s = `351${s}`; // local Portuguese number

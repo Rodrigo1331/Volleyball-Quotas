@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { BookUser, Copy, MessageCircle, Phone } from 'lucide-react';
-import { api, copyText } from '../api.ts';
+import { api, copyText, reportClientError } from '../api.ts';
 import { personalMessage, type Owed } from '../message.ts';
 import { formatPhone, normalizePhone, whatsappLink } from '../../../shared/phone.ts';
 import { Button, cx, inputClass, useToast } from './ui.tsx';
@@ -52,15 +52,32 @@ export function PhoneInput({
   const toast = useToast();
   const invalid = value.trim() !== '' && normalizePhone(value) == null;
   const pick = async () => {
+    // Call select() straight away, still inside the tap: Chrome only opens the picker on a user gesture.
+    let result: Promise<ContactInfo[]>;
     try {
-      const [c] = await contacts!.select(['name', 'tel']);
+      result = contacts!.select(['name', 'tel']);
+    } catch (e) {
+      return failed(e);
+    }
+    try {
+      const [c] = await result;
       if (!c) return; // cancelled
       const tel = bestNumber(c.tel ?? []);
       if (!tel) return toast('Esse contacto não tem um número válido', 'error');
       onChange(tel);
       if (c.name?.[0]) onPickName?.(c.name[0]);
-    } catch {
-      toast('Não foi possível abrir os contactos', 'error');
+    } catch (e) {
+      failed(e);
+    }
+  };
+  const failed = (e: unknown) => {
+    reportClientError('contact picker', e);
+    const name = e instanceof Error ? e.name : '';
+    // Chrome rejects with this when Android won't let *Chrome* read the contacts (permission denied)
+    if (name === 'TypeError' && /contact selector/i.test(e instanceof Error ? e.message : '')) {
+      toast('O Chrome não tem acesso aos contactos. Ativa em Definições › Apps › Chrome › Permissões › Contactos.', 'error');
+    } else {
+      toast(`Não foi possível abrir os contactos${name ? ` (${name})` : ''}`, 'error');
     }
   };
   return (

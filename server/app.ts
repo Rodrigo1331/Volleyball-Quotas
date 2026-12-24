@@ -209,6 +209,18 @@ export async function buildApp(opts: { db: DB; clientDistPath?: string; logger?:
 
   app.get('/api/health', async () => ({ ok: true }));
 
+  // Browser-side errors (e.g. features that only exist on the phone) end up in `docker compose logs`.
+  const clientError = z.object({
+    context: z.string().max(100),
+    name: z.string().max(100).optional(),
+    message: z.string().max(1000).optional(),
+    userAgent: z.string().max(400).optional(),
+  });
+  app.post('/api/client-error', async (req, reply) => {
+    req.log.warn({ clientError: parse(clientError, req.body) }, 'client error');
+    return reply.status(204).send();
+  });
+
   // ---- people
   app.get('/api/people', async () =>
     (db.prepare('SELECT * FROM people ORDER BY archived, name COLLATE NOCASE').all() as PersonRow[]).map(toPerson),

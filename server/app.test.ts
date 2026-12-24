@@ -159,3 +159,10 @@ test('phone numbers are optional and normalized for WhatsApp', async () => {
   assert.equal((await call('PATCH', `/api/people/${ana.id}`, { name: 'Ana Silva' })).body.phone, '351912345678'); // kept
   assert.equal((await call('PATCH', `/api/people/${ana.id}`, { phone: '' })).body.phone, null); // cleared
 });
+
+test('Android contact numbers with invisible marks are accepted', async () => {
+  const { normalizePhone } = await import('../shared/phone.ts');
+  assert.equal(normalizePhone('‪+351 961 234-567‬'), '351961234567');
+  assert.equal(normalizePhone('961 234 567'), '351961234567');
+  assert.equal(normalizePhone('+44+77'), null);
+});
