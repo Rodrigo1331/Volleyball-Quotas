@@ -39,8 +39,8 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
 
 export const api = {
   people: () => request<Person[]>('GET', '/api/people'),
-  createPerson: (name: string, defaultType: PersonType) => request<Person>('POST', '/api/people', { name, defaultType }),
-  updatePerson: (id: number, patch: Partial<Pick<Person, 'name' | 'defaultType' | 'archived'>>) =>
+  createPerson: (name: string, defaultType: PersonType, phone?: string) => request<Person>('POST', '/api/people', { name, defaultType, phone }),
+  updatePerson: (id: number, patch: Partial<Pick<Person, 'name' | 'defaultType' | 'archived'>> & { phone?: string }) =>
     request<Person>('PATCH', `/api/people/${id}`, patch),
   settle: (id: number, before: string) => request<{ settled: number }>('POST', `/api/people/${id}/settle`, { before }),
   history: (id: number) => request<PersonHistory>('GET', `/api/people/${id}/history`),

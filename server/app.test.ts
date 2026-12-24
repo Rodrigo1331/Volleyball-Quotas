@@ -124,7 +124,7 @@ test('unpaid amounts from earlier months carry over, and can be settled', async 
   ]);
   assert.deepEqual(entry('Bruno').previousDebts, []);
   // Carla only played in October and isn't in December: listed separately
-  assert.deepEqual(d.otherDebtors, [{ personId: carla, name: 'Carla', debts: [{ month: '2026-10', dueCents: 1000 }] }]);
+  assert.deepEqual(d.otherDebtors, [{ personId: carla, name: 'Carla', phone: null, debts: [{ month: '2026-10', dueCents: 1000 }] }]);
   assert.equal(d.previousDebtCents, 2000 + 2500 + 1000);
 
   // later months don't count as "previous"
@@ -139,4 +139,23 @@ test('unpaid amounts from earlier months carry over, and can be settled', async 
   assert.equal(entry('Ana').paid, false);
   assert.equal(d.previousDebtCents, 1000);
   assert.equal((await call('POST', '/api/people/999/settle', { before: '2026-12' })).status, 404);
+});
+
+test('phone numbers are optional and normalized for WhatsApp', async () => {
+  const { call } = await setup();
+  const { normalizePhone, formatPhone, whatsappLink } = await import('../shared/phone.ts');
+  assert.equal(normalizePhone('912 345 678'), '351912345678');
+  assert.equal(normalizePhone('+351 912-345-678'), '351912345678');
+  assert.equal(normalizePhone('0044 7700 900123'), '447700900123');
+  assert.equal(normalizePhone('12345'), null);
+  assert.equal(formatPhone('351912345678'), '+351 912 345 678');
+  assert.equal(whatsappLink('Olá Ana! 22,50 €', '351912345678'), 'https://wa.me/351912345678?text=Ol%C3%A1%20Ana!%2022%2C50%20%E2%82%AC');
+  assert.equal(whatsappLink('x'), 'https://wa.me/?text=x');
+
+  const ana = (await call('POST', '/api/people', { name: 'Ana', phone: '912345678' })).body;
+  assert.equal(ana.phone, '351912345678');
+  assert.equal((await call('POST', '/api/people', { name: 'Bruno' })).body.phone, null);
+  assert.equal((await call('POST', '/api/people', { name: 'Carla', phone: 'abc' })).status, 400);
+  assert.equal((await call('PATCH', `/api/people/${ana.id}`, { name: 'Ana Silva' })).body.phone, '351912345678'); // kept
+  assert.equal((await call('PATCH', `/api/people/${ana.id}`, { phone: '' })).body.phone, null); // cleared
 });

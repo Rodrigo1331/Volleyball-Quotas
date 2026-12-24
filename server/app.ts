@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { z } from 'zod';
 import { transaction, type DB } from './db.ts';
+import { normalizePhone } from '../shared/phone.ts';
 import {
   MONTH_RE,
   automaticDueCents,
@@ -20,11 +21,14 @@ export interface Person {
   name: string;
   defaultType: PersonType;
   archived: boolean;
+  /** International digits without "+", e.g. "351912345678". */
+  phone: string | null;
 }
 
 export interface Entry {
   personId: number;
   name: string;
+  phone: string | null;
   type: PersonType;
   sessions: number;
   overrideCents: number | null;
@@ -45,6 +49,7 @@ export interface Debt {
 export interface Debtor {
   personId: number;
   name: string;
+  phone: string | null;
   debts: Debt[];
 }
 
@@ -61,11 +66,11 @@ const notFound = (what: string) => new HttpError(404, `${what} não encontrado`)
 
 // ---------------------------------------------------------------- data access
 
-type PersonRow = { id: number; name: string; default_type: PersonType; archived: number };
+type PersonRow = { id: number; name: string; default_type: PersonType; archived: number; phone: string | null };
 type MonthRow = { month: string; pricing_mode: 'fixed' | 'total'; member_fee_cents: number; total_cents: number; session_price_cents: number };
-type EntryRow = { person_id: number; name: string; type: PersonType; sessions: number; override_cents: number | null; paid: number; paid_at: string | null };
+type EntryRow = { person_id: number; name: string; phone: string | null; type: PersonType; sessions: number; override_cents: number | null; paid: number; paid_at: string | null };
 
-const toPerson = (r: PersonRow): Person => ({ id: r.id, name: r.name, defaultType: r.default_type, archived: r.archived === 1 });
+const toPerson = (r: PersonRow): Person => ({ id: r.id, name: r.name, defaultType: r.default_type, archived: r.archived === 1, phone: r.phone });
 const toSettings = (r: MonthRow): MonthSettings => ({
   pricingMode: r.pricing_mode,
   memberFeeCents: r.member_fee_cents,
@@ -88,7 +93,7 @@ function monthBase(db: DB, month: string) {
   const settings = toSettings(row);
   const rows = db
     .prepare(
-      `SELECT e.person_id, p.name, e.type, e.sessions, e.override_cents, e.paid, e.paid_at
+      `SELECT e.person_id, p.name, p.phone, e.type, e.sessions, e.override_cents, e.paid, e.paid_at
          FROM entries e JOIN people p ON p.id = e.person_id
         WHERE e.month = ? ORDER BY p.name COLLATE NOCASE`,
     )
@@ -99,6 +104,7 @@ function monthBase(db: DB, month: string) {
   const entries: Omit<Entry, 'previousDebts'>[] = rows.map((r, i) => ({
     personId: r.person_id,
     name: r.name,
+    phone: r.phone,
     type: r.type,
     sessions: r.sessions,
     overrideCents: r.override_cents,
@@ -111,15 +117,15 @@ function monthBase(db: DB, month: string) {
 }
 
 /** Unpaid amounts (> 0) per person from months strictly before `month`, oldest first. */
-function debtsBefore(db: DB, month: string): Map<number, { name: string; debts: Debt[] }> {
+function debtsBefore(db: DB, month: string): Map<number, { name: string; phone: string | null; debts: Debt[] }> {
   const months = db
     .prepare('SELECT DISTINCT month FROM entries WHERE month < ? AND paid = 0 ORDER BY month')
     .all(month) as { month: string }[];
-  const out = new Map<number, { name: string; debts: Debt[] }>();
+  const out = new Map<number, { name: string; phone: string | null; debts: Debt[] }>();
   for (const { month: m } of months) {
     for (const e of monthBase(db, m).entries) {
       if (e.paid || e.dueCents === 0) continue;
-      const d = out.get(e.personId) ?? { name: e.name, debts: [] };
+      const d = out.get(e.personId) ?? { name: e.name, phone: e.phone, debts: [] };
       d.debts.push({ month: m, dueCents: e.dueCents });
       out.set(e.personId, d);
     }
@@ -137,7 +143,7 @@ function monthDetail(db: DB, month: string) {
   const inMonth = new Set(entries.map((e) => e.personId));
   const otherDebtors: Debtor[] = [...debts]
     .filter(([id]) => !inMonth.has(id))
-    .map(([personId, d]) => ({ personId, name: d.name, debts: d.debts }))
+    .map(([personId, d]) => ({ personId, name: d.name, phone: d.phone, debts: d.debts }))
     .sort((a, b) => a.name.localeCompare(b.name, 'pt'));
   const previousDebtCents = [...debts.values()].reduce((s, d) => s + sumDebts(d.debts), 0);
   return { ...base, entries, otherDebtors, previousDebtCents };
@@ -152,8 +158,19 @@ const entryParam = monthParam.extend({ personId: z.coerce.number().int().positiv
 const personType = z.enum(['member', 'extra']);
 const name = z.string().trim().min(1, 'O nome não pode estar vazio').max(80);
 
-const createPerson = z.object({ name, defaultType: personType.default('member') });
-const updatePerson = z.object({ name: name.optional(), defaultType: personType.optional(), archived: z.boolean().optional() });
+// "" or null clears the number; anything else must look like a phone number
+const phone = z
+  .string()
+  .max(30)
+  .nullable()
+  .transform((v, ctx) => {
+    if (v == null || v.trim() === '') return null;
+    const n = normalizePhone(v);
+    if (!n) ctx.addIssue({ code: 'custom', message: 'Número de telemóvel inválido' });
+    return n;
+  });
+const createPerson = z.object({ name, defaultType: personType.default('member'), phone: phone.optional() });
+const updatePerson = z.object({ name: name.optional(), defaultType: personType.optional(), archived: z.boolean().optional(), phone: phone.optional() });
 const updateSettings = z.object({
   pricingMode: z.enum(['fixed', 'total']).optional(),
   memberFeeCents: cents.optional(),
@@ -199,7 +216,7 @@ export async function buildApp(opts: { db: DB; clientDistPath?: string; logger?:
 
   app.post('/api/people', async (req, reply) => {
     const body = parse(createPerson, req.body);
-    const r = db.prepare('INSERT INTO people (name, default_type) VALUES (?, ?)').run(body.name, body.defaultType);
+    const r = db.prepare('INSERT INTO people (name, default_type, phone) VALUES (?, ?, ?)').run(body.name, body.defaultType, body.phone ?? null);
     return reply.status(201).send(toPerson(getPersonRow(db, Number(r.lastInsertRowid))!));
   });
 
@@ -208,10 +225,11 @@ export async function buildApp(opts: { db: DB; clientDistPath?: string; logger?:
     const body = parse(updatePerson, req.body);
     const row = getPersonRow(db, id);
     if (!row) throw notFound('Pessoa');
-    db.prepare('UPDATE people SET name = ?, default_type = ?, archived = ? WHERE id = ?').run(
+    db.prepare('UPDATE people SET name = ?, default_type = ?, archived = ?, phone = ? WHERE id = ?').run(
       body.name ?? row.name,
       body.defaultType ?? row.default_type,
       body.archived === undefined ? row.archived : Number(body.archived),
+      body.phone === undefined ? row.phone : body.phone,
       id,
     );
     return toPerson(getPersonRow(db, id)!);

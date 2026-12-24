@@ -3,6 +3,7 @@ import { CheckCheck, History } from 'lucide-react';
 import { api, monthLabel, sumDebts, type Debt, type Debtor } from '../api.ts';
 import { formatEuros } from '../../../shared/pricing.ts';
 import { Button, Sheet, useToast } from './ui.tsx';
+import { MessagePanel } from './Message.tsx';
 
 /** Marks every unpaid month before `month` as paid for one person. */
 export function useSettle(month: string) {
@@ -64,6 +65,7 @@ export function DebtorSheet({ debtor, month, onClose }: { debtor: Debtor; month:
       <div className="space-y-3 pb-2">
         <p className="text-sm text-slate-400">Não está em {monthLabel(month).toLowerCase()}, mas ainda deve de meses anteriores.</p>
         <PreviousDebts personId={debtor.personId} month={month} debts={debtor.debts} onSettled={onClose} />
+        <MessagePanel personId={debtor.personId} phone={debtor.phone} owed={{ name: debtor.name, month, current: null, previousDebts: debtor.debts }} />
       </div>
     </Sheet>
   );

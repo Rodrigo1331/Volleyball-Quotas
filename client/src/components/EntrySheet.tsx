@@ -5,6 +5,7 @@ import { automaticDueCents, formatEuros, memberShareCents, type PersonType } fro
 import { Button, Field, MoneyInput, Segmented, Sheet, cx } from './ui.tsx';
 import { useMonthMutation } from './MonthView.tsx';
 import { PreviousDebts } from './Debts.tsx';
+import { MessagePanel } from './Message.tsx';
 
 export function EntrySheet({ entry, data, onClose }: { entry: Entry; data: MonthDetail; onClose: () => void }) {
   const { month, settings, summary } = data;
@@ -100,6 +101,12 @@ export function EntrySheet({ entry, data, onClose }: { entry: Entry; data: Month
         </button>
 
         <PreviousDebts personId={entry.personId} month={month} debts={entry.previousDebts} />
+
+        <MessagePanel
+          personId={entry.personId}
+          phone={entry.phone}
+          owed={{ name: entry.name, month, current: entry.paid ? null : entry, previousDebts: entry.previousDebts }}
+        />
 
         <Button type="submit" className="w-full" disabled={save.isPending || (custom && override == null)}>
           Guardar

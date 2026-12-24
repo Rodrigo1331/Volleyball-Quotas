@@ -35,6 +35,8 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX entries_person ON entries(person_id);
   `,
+  // 2: optional phone number (international digits, no "+") for WhatsApp messages
+  `ALTER TABLE people ADD COLUMN phone TEXT CHECK (phone IS NULL OR phone GLOB '[1-9]*')`,
 ];
 
 export function openDatabase(file: string): DB {

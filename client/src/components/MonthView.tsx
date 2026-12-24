@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, ClipboardCopy, History, Plus, Settings2, TriangleAlert } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ClipboardCopy, History, MessageCircle, Plus, Settings2, TriangleAlert } from 'lucide-react';
 import { api, ApiError, copyText, debtFrom, monthLabel, shiftMonth, sumDebts, type Debtor, type Entry, type MonthDetail } from '../api.ts';
 import { formatEuros } from '../../../shared/pricing.ts';
 import { Button, cx, PaidToggle, useToast } from './ui.tsx';
@@ -8,6 +8,8 @@ import { SettingsSheet } from './SettingsSheet.tsx';
 import { EntrySheet } from './EntrySheet.tsx';
 import { AddPeopleSheet } from './AddPeopleSheet.tsx';
 import { DebtorSheet } from './Debts.tsx';
+import { personalMessage } from '../message.ts';
+import { whatsappLink } from '../../../shared/phone.ts';
 
 type Filter = 'all' | 'unpaid' | 'paid';
 
@@ -272,6 +274,7 @@ function Row({ e, month, onOpen, onToggle }: { e: Entry; month: string; onOpen: 
           {e.paid && e.paidAt && (e.type === 'extra' || adjusted ? ' · ' : '') + `pago a ${new Date(e.paidAt).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' })}`}
         </p>
       </div>
+      <WhatsAppQuick phone={e.phone} text={personalMessage({ name: e.name, month, current: e.paid ? null : e, previousDebts: e.previousDebts })} />
       <span className={cx('font-semibold tabular-nums', e.paid ? 'text-emerald-300' : 'text-slate-100')}>{formatEuros(e.dueCents)}</span>
       <PaidToggle paid={e.paid} onToggle={onToggle} />
     </li>
@@ -285,10 +288,28 @@ function DebtorRow({ d, month, onOpen }: { d: Debtor; month: string; onOpen: () 
         <p className="truncate font-medium">{d.name}</p>
         <p className="text-xs text-slate-500">Não está neste mês</p>
       </div>
+      <WhatsAppQuick phone={d.phone} text={personalMessage({ name: d.name, month, current: null, previousDebts: d.debts })} />
       <span className="text-right text-sm font-semibold text-rose-300 tabular-nums">
         {formatEuros(sumDebts(d.debts))}
         <span className="block text-xs font-normal text-slate-500">{debtFrom(d.debts, month)}</span>
       </span>
     </li>
+  );
+}
+
+/** One tap to open the person's WhatsApp chat with the reminder typed in (only when we have their number). */
+function WhatsAppQuick({ phone, text }: { phone: string | null; text: string | null }) {
+  if (!phone || !text) return null;
+  return (
+    <a
+      href={whatsappLink(text, phone)}
+      target="_blank"
+      rel="noreferrer"
+      onClick={(ev) => ev.stopPropagation()}
+      aria-label="Enviar lembrete no WhatsApp"
+      className="-mx-1 grid size-10 shrink-0 place-items-center rounded-full text-emerald-400 active:bg-slate-800"
+    >
+      <MessageCircle size={20} />
+    </a>
   );
 }

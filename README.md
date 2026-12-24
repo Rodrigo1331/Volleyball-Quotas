@@ -22,6 +22,10 @@ The interface is in Portuguese.
 - **Debts carry over**: anything left unpaid shows up in later months next to the person's name
   (or in "Dívidas anteriores" if they're not in that month), is included in the WhatsApp list,
   and can be marked as paid from there in one tap.
+- **Personal WhatsApp reminders**: each person who owes gets a ready-made message with their name,
+  what they owe this month and any older debts (editable before sending). With a phone number saved
+  (optional, `912 345 678` assumes +351), it opens their WhatsApp chat with the text typed in, also from a
+  button right on the list; without one, WhatsApp asks who to send it to.
 - Tap the circle to mark paid / unpaid. "Copiar lista de quem falta pagar" copies a ready-to-paste
   WhatsApp message.
 

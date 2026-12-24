@@ -4,6 +4,8 @@ import { Archive, ArchiveRestore, ChevronRight, UserPlus } from 'lucide-react';
 import { api, monthLabel, type Person } from '../api.ts';
 import { formatEuros, type PersonType } from '../../../shared/pricing.ts';
 import { Button, Field, Segmented, Sheet, cx, inputClass, useToast } from './ui.tsx';
+import { PhoneInput, useSavePhone } from './Message.tsx';
+import { formatPhone, normalizePhone } from '../../../shared/phone.ts';
 
 export function PeopleView() {
   const people = useQuery({ queryKey: ['people'], queryFn: api.people });
@@ -76,6 +78,7 @@ function PeopleList({ title, people, onOpen }: { title: string; people: Person[]
           <li key={p.id}>
             <button onClick={() => onOpen(p.id)} className="flex min-h-13 w-full items-center gap-3 px-4 py-3 text-left active:bg-slate-800">
               <span className={cx('flex-1 truncate font-medium', p.archived && 'text-slate-500')}>{p.name}</span>
+              {p.phone && <span className="text-xs text-slate-500 tabular-nums">{formatPhone(p.phone)}</span>}
               <ChevronRight size={18} className="text-slate-600" />
             </button>
           </li>
@@ -90,8 +93,10 @@ function NewPerson({ onDone }: { onDone: () => void }) {
   const toast = useToast();
   const [name, setName] = useState('');
   const [type, setType] = useState<PersonType>('member');
+  const [phone, setPhone] = useState('');
+  const phoneOk = phone.trim() === '' || normalizePhone(phone) != null;
   const create = useMutation({
-    mutationFn: () => api.createPerson(name.trim(), type),
+    mutationFn: () => api.createPerson(name.trim(), type, phone),
     onSuccess: (p) => {
       qc.invalidateQueries({ queryKey: ['people'] });
       toast(`${p.name} adicionado`);
@@ -104,10 +109,11 @@ function NewPerson({ onDone }: { onDone: () => void }) {
       className="space-y-4 pb-2"
       onSubmit={(e) => {
         e.preventDefault();
-        if (name.trim()) create.mutate();
+        if (name.trim() && phoneOk) create.mutate();
       }}
     >
       <input className={inputClass} placeholder="Nome" autoFocus autoCapitalize="words" value={name} onChange={(e) => setName(e.target.value)} />
+      <PhoneInput value={phone} onChange={setPhone} />
       <Segmented<PersonType>
         value={type}
         onChange={setType}
@@ -121,7 +127,7 @@ function NewPerson({ onDone }: { onDone: () => void }) {
           ? 'Os membros permanentes entram automaticamente em cada mês novo. Para incluir já num mês existente, usa "Adicionar pessoa ao mês".'
           : 'Os extras são adicionados ao mês só quando vão jogar e pagam por sessão.'}
       </p>
-      <Button type="submit" className="w-full" disabled={!name.trim() || create.isPending}>
+      <Button type="submit" className="w-full" disabled={!name.trim() || !phoneOk || create.isPending}>
         Adicionar
       </Button>
     </form>
@@ -159,6 +165,7 @@ function PersonDetail({ person }: { person: Person }) {
           </Button>
         )}
       </form>
+      <PhoneField personId={person.id} phone={person.phone} />
       <Field label="Tipo por defeito" hint="Só afeta os meses criados a partir de agora.">
         <Segmented<PersonType>
           value={person.defaultType}
@@ -204,5 +211,31 @@ function PersonDetail({ person }: { person: Person }) {
       </Button>
       {!person.archived && <p className="-mt-3 text-center text-xs text-slate-500">Arquivar mantém o histórico mas deixa de aparecer nos meses novos.</p>}
     </div>
+  );
+}
+
+function PhoneField({ personId, phone }: { personId: number; phone: string | null }) {
+  const toast = useToast();
+  const [value, setValue] = useState(phone ? formatPhone(phone) : '');
+  const save = useSavePhone(personId);
+  const normalized = value.trim() === '' ? null : normalizePhone(value);
+  const changed = normalized !== phone && (value.trim() === '' || normalized != null);
+  return (
+    <Field label="Telemóvel (opcional)" hint="Para abrir a conversa no WhatsApp com a mensagem já escrita. Sem indicativo assume +351.">
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (changed) save.mutate(value, { onSuccess: () => toast(normalized ? 'Número guardado' : 'Número removido') });
+        }}
+      >
+        <PhoneInput value={value} onChange={setValue} />
+        {changed && (
+          <Button type="submit" disabled={save.isPending}>
+            OK
+          </Button>
+        )}
+      </form>
+    </Field>
   );
 }
