@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, ClipboardCopy, Plus, Settings2, TriangleAlert } from 'lucide-react';
-import { api, ApiError, copyText, monthLabel, shiftMonth, type Entry, type MonthDetail } from '../api.ts';
+import { ChevronLeft, ChevronRight, ClipboardCopy, History, Plus, Settings2, TriangleAlert } from 'lucide-react';
+import { api, ApiError, copyText, debtFrom, monthLabel, shiftMonth, sumDebts, type Debtor, type Entry, type MonthDetail } from '../api.ts';
 import { formatEuros } from '../../../shared/pricing.ts';
 import { Button, cx, PaidToggle, useToast } from './ui.tsx';
 import { SettingsSheet } from './SettingsSheet.tsx';
 import { EntrySheet } from './EntrySheet.tsx';
 import { AddPeopleSheet } from './AddPeopleSheet.tsx';
+import { DebtorSheet } from './Debts.tsx';
 
 type Filter = 'all' | 'unpaid' | 'paid';
 
@@ -84,24 +85,41 @@ function CreateMonth({ month }: { month: string }) {
 }
 
 function MonthBody({ data, onDeleted }: { data: MonthDetail; onDeleted: () => void }) {
-  const { month, settings, summary, entries } = data;
+  const { month, settings, summary, entries, otherDebtors, previousDebtCents } = data;
   const toast = useToast();
   const [filter, setFilter] = useState<Filter>('all');
-  const [sheet, setSheet] = useState<null | 'settings' | 'add' | number>(null);
+  const [sheet, setSheet] = useState<null | 'settings' | 'add' | number | { debtor: number }>(null);
   const togglePaid = useMonthMutation(month, (e: Entry) => api.updateEntry(month, e.personId, { paid: !e.paid }));
 
-  const shown = entries.filter((e) => filter === 'all' || (filter === 'paid' ? e.paid : !e.paid));
+  const owes = (e: Entry) => !e.paid || e.previousDebts.length > 0;
+  const shown = entries.filter((e) => filter === 'all' || (filter === 'paid' ? !owes(e) : owes(e)));
+  const owingCount = entries.filter(owes).length + otherDebtors.length;
   const members = shown.filter((e) => e.type === 'member');
   const extras = shown.filter((e) => e.type === 'extra');
   const progress = summary.expectedCents > 0 ? summary.collectedCents / summary.expectedCents : 0;
   const selected = typeof sheet === 'number' ? entries.find((e) => e.personId === sheet) : undefined;
+  const debtor = typeof sheet === 'object' && sheet ? otherDebtors.find((d) => d.personId === sheet.debtor) : undefined;
 
   const unpaidText = useMemo(() => {
-    const unpaid = entries.filter((e) => !e.paid && e.dueCents > 0);
-    if (unpaid.length === 0) return null;
-    const lines = unpaid.map((e) => `• ${e.name} – ${formatEuros(e.dueCents)}${e.type === 'extra' ? ` (${e.sessions} ${e.sessions === 1 ? 'sessão' : 'sessões'})` : ''}`);
-    return [`🏐 Voleibol – ${monthLabel(month)}`, 'Falta pagar:', ...lines, '', `Total em falta: ${formatEuros(summary.missingCents)}`].join('\n');
-  }, [entries, month, summary.missingCents]);
+    const lines: string[] = [];
+    for (const e of entries) {
+      const owesNow = !e.paid && e.dueCents > 0;
+      if (!owesNow && e.previousDebts.length === 0) continue;
+      const parts: string[] = [];
+      if (owesNow) parts.push(`${formatEuros(e.dueCents)}${e.type === 'extra' ? ` (${e.sessions} ${e.sessions === 1 ? 'sessão' : 'sessões'})` : ''}`);
+      if (e.previousDebts.length) parts.push(`${owesNow ? '+ ' : ''}${formatEuros(sumDebts(e.previousDebts))} ${debtFrom(e.previousDebts, month)}`);
+      lines.push(`• ${e.name} – ${parts.join(' ')}`);
+    }
+    for (const d of otherDebtors) lines.push(`• ${d.name} – ${formatEuros(sumDebts(d.debts))} ${debtFrom(d.debts, month)}`);
+    if (lines.length === 0) return null;
+    return [
+      `🏐 Voleibol – ${monthLabel(month)}`,
+      'Falta pagar:',
+      ...lines,
+      '',
+      `Total em falta: ${formatEuros(summary.missingCents + previousDebtCents)}`,
+    ].join('\n');
+  }, [entries, otherDebtors, month, summary.missingCents, previousDebtCents]);
 
   return (
     <main className="space-y-4 px-4 pb-28">
@@ -149,6 +167,11 @@ function MonthBody({ data, onDeleted }: { data: MonthDetail; onDeleted: () => vo
         <p className="mt-2 text-center text-xs text-slate-500">
           {summary.paidCount} de {summary.paidCount + summary.unpaidCount} pagaram
         </p>
+        {previousDebtCents > 0 && (
+          <p className="mt-2 flex items-center justify-center gap-1.5 border-t border-slate-800 pt-2 text-sm text-rose-300">
+            <History size={14} /> Dívidas de meses anteriores: <span className="font-semibold tabular-nums">{formatEuros(previousDebtCents)}</span>
+          </p>
+        )}
       </div>
 
       {/* filter */}
@@ -156,8 +179,8 @@ function MonthBody({ data, onDeleted }: { data: MonthDetail; onDeleted: () => vo
         {(
           [
             ['all', `Todos ${entries.length}`],
-            ['unpaid', `Por pagar ${summary.unpaidCount}`],
-            ['paid', `Pagos ${summary.paidCount}`],
+            ['unpaid', `Por pagar ${owingCount}`],
+            ['paid', `Pagos ${entries.length - entries.filter(owes).length}`],
           ] as [Filter, string][]
         ).map(([v, label]) => (
           <button
@@ -172,14 +195,21 @@ function MonthBody({ data, onDeleted }: { data: MonthDetail; onDeleted: () => vo
 
       <Section title="Membros" count={members.length}>
         {members.map((e) => (
-          <Row key={e.personId} e={e} onOpen={() => setSheet(e.personId)} onToggle={() => togglePaid.mutate(e)} />
+          <Row key={e.personId} e={e} month={month} onOpen={() => setSheet(e.personId)} onToggle={() => togglePaid.mutate(e)} />
         ))}
       </Section>
       <Section title="Extras" count={extras.length}>
         {extras.map((e) => (
-          <Row key={e.personId} e={e} onOpen={() => setSheet(e.personId)} onToggle={() => togglePaid.mutate(e)} />
+          <Row key={e.personId} e={e} month={month} onOpen={() => setSheet(e.personId)} onToggle={() => togglePaid.mutate(e)} />
         ))}
       </Section>
+      {filter !== 'paid' && (
+        <Section title="Dívidas anteriores" count={otherDebtors.length}>
+          {otherDebtors.map((d) => (
+            <DebtorRow key={d.personId} d={d} month={month} onOpen={() => setSheet({ debtor: d.personId })} />
+          ))}
+        </Section>
+      )}
       {shown.length === 0 && entries.length > 0 && <p className="text-center text-sm text-slate-500">Ninguém nesta lista.</p>}
 
       <div className="grid gap-2">
@@ -197,6 +227,7 @@ function MonthBody({ data, onDeleted }: { data: MonthDetail; onDeleted: () => vo
 
       <SettingsSheet open={sheet === 'settings'} data={data} onClose={() => setSheet(null)} onDeleted={onDeleted} />
       <AddPeopleSheet open={sheet === 'add'} data={data} onClose={() => setSheet(null)} />
+      {debtor && <DebtorSheet key={debtor.personId} debtor={debtor} month={month} onClose={() => setSheet(null)} />}
       {selected && <EntrySheet key={selected.personId} entry={selected} data={data} onClose={() => setSheet(null)} />}
     </main>
   );
@@ -223,12 +254,17 @@ function Section({ title, count, children }: { title: string; count: number; chi
   );
 }
 
-function Row({ e, onOpen, onToggle }: { e: Entry; onOpen: () => void; onToggle: () => void }) {
+function Row({ e, month, onOpen, onToggle }: { e: Entry; month: string; onOpen: () => void; onToggle: () => void }) {
   const adjusted = e.overrideCents != null;
   return (
     <li onClick={onOpen} className="flex cursor-pointer items-center gap-3 px-4 py-2.5 active:bg-slate-800">
       <div className="min-w-0 flex-1">
         <p className={cx('truncate font-medium', e.paid && 'text-slate-400')}>{e.name}</p>
+        {e.previousDebts.length > 0 && (
+          <p className="text-xs font-medium text-rose-300">
+            + {formatEuros(sumDebts(e.previousDebts))} {debtFrom(e.previousDebts, month)}
+          </p>
+        )}
         <p className="text-xs text-slate-500">
           {e.type === 'extra' && `${e.sessions} ${e.sessions === 1 ? 'sessão' : 'sessões'}`}
           {e.type === 'extra' && adjusted && ' · '}
@@ -238,6 +274,21 @@ function Row({ e, onOpen, onToggle }: { e: Entry; onOpen: () => void; onToggle: 
       </div>
       <span className={cx('font-semibold tabular-nums', e.paid ? 'text-emerald-300' : 'text-slate-100')}>{formatEuros(e.dueCents)}</span>
       <PaidToggle paid={e.paid} onToggle={onToggle} />
+    </li>
+  );
+}
+
+function DebtorRow({ d, month, onOpen }: { d: Debtor; month: string; onOpen: () => void }) {
+  return (
+    <li onClick={onOpen} className="flex cursor-pointer items-center gap-3 px-4 py-3 active:bg-slate-800">
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-medium">{d.name}</p>
+        <p className="text-xs text-slate-500">Não está neste mês</p>
+      </div>
+      <span className="text-right text-sm font-semibold text-rose-300 tabular-nums">
+        {formatEuros(sumDebts(d.debts))}
+        <span className="block text-xs font-normal text-slate-500">{debtFrom(d.debts, month)}</span>
+      </span>
     </li>
   );
 }

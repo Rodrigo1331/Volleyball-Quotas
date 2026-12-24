@@ -4,6 +4,7 @@ import { api, monthLabel, type Entry, type MonthDetail } from '../api.ts';
 import { automaticDueCents, formatEuros, memberShareCents, type PersonType } from '../../../shared/pricing.ts';
 import { Button, Field, MoneyInput, Segmented, Sheet, cx } from './ui.tsx';
 import { useMonthMutation } from './MonthView.tsx';
+import { PreviousDebts } from './Debts.tsx';
 
 export function EntrySheet({ entry, data, onClose }: { entry: Entry; data: MonthDetail; onClose: () => void }) {
   const { month, settings, summary } = data;
@@ -97,6 +98,8 @@ export function EntrySheet({ entry, data, onClose }: { entry: Entry; data: Month
           <span>{paid ? 'Pago' : 'Por pagar'}</span>
           <span className="tabular-nums">{finalCents == null ? '—' : formatEuros(finalCents)}</span>
         </button>
+
+        <PreviousDebts personId={entry.personId} month={month} debts={entry.previousDebts} />
 
         <Button type="submit" className="w-full" disabled={save.isPending || (custom && override == null)}>
           Guardar

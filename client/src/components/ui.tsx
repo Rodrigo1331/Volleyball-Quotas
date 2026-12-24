@@ -143,7 +143,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastCtx.Provider value={show}>
       {children}
       {toast && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center px-4">
+        <div className="pt-safe pointer-events-none fixed inset-x-0 top-3 z-50 flex justify-center px-4">
           <div
             key={toast.id}
             className={cx('rounded-full px-4 py-2.5 text-sm font-medium shadow-lg', toast.kind === 'ok' ? 'bg-slate-100 text-slate-900' : 'bg-rose-500 text-white')}

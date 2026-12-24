@@ -1,13 +1,17 @@
-import type { Entry, Person } from '../../server/app.ts';
+import type { Debt, Debtor, Entry, Person } from '../../server/app.ts';
 import type { MonthSettings, MonthSummary, PersonType } from '../../shared/pricing.ts';
 
-export type { Entry, Person };
+export type { Debt, Debtor, Entry, Person };
 
 export interface MonthDetail {
   month: string;
   settings: MonthSettings;
   summary: MonthSummary;
   entries: Entry[];
+  /** People not in this month who still owe from earlier months. */
+  otherDebtors: Debtor[];
+  /** Everything still owed from months before this one (entries + otherDebtors). */
+  previousDebtCents: number;
 }
 export interface MonthListItem { month: string; summary: MonthSummary }
 export interface HistoryItem { month: string; type: PersonType; sessions: number; dueCents: number; paid: boolean; paidAt: string | null }
@@ -38,6 +42,7 @@ export const api = {
   createPerson: (name: string, defaultType: PersonType) => request<Person>('POST', '/api/people', { name, defaultType }),
   updatePerson: (id: number, patch: Partial<Pick<Person, 'name' | 'defaultType' | 'archived'>>) =>
     request<Person>('PATCH', `/api/people/${id}`, patch),
+  settle: (id: number, before: string) => request<{ settled: number }>('POST', `/api/people/${id}/settle`, { before }),
   history: (id: number) => request<PersonHistory>('GET', `/api/people/${id}/history`),
 
   months: () => request<MonthListItem[]>('GET', '/api/months'),
@@ -66,6 +71,18 @@ export const monthLabel = (m: string) => {
   const name = new Date(y, mo - 1, 1).toLocaleDateString('pt-PT', { month: 'long' });
   return `${name[0]!.toUpperCase()}${name.slice(1)} ${y}`;
 };
+
+/** "novembro" (same year as `current`) or "novembro 2025". */
+export const shortMonth = (m: string, current: string) => {
+  const label = monthLabel(m).toLowerCase();
+  return m.slice(0, 4) === current.slice(0, 4) ? label.slice(0, label.lastIndexOf(' ')) : label;
+};
+
+/** "22,50 € de novembro" / "47,50 € de 2 meses anteriores" — caller formats the amount. */
+export const debtFrom = (debts: Debt[], current: string) =>
+  debts.length === 1 ? `de ${shortMonth(debts[0]!.month, current)}` : `de ${debts.length} meses anteriores`;
+
+export const sumDebts = (debts: Debt[]) => debts.reduce((s, d) => s + d.dueCents, 0);
 
 export async function copyText(text: string) {
   try {

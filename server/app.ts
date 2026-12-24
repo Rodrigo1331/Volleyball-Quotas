@@ -32,6 +32,20 @@ export interface Entry {
   dueCents: number;
   paid: boolean;
   paidAt: string | null;
+  /** Unpaid amounts from earlier months, oldest first. */
+  previousDebts: Debt[];
+}
+
+export interface Debt {
+  month: string;
+  dueCents: number;
+}
+
+/** Someone who still owes from earlier months but isn't in this month. */
+export interface Debtor {
+  personId: number;
+  name: string;
+  debts: Debt[];
 }
 
 // ---------------------------------------------------------------- errors
@@ -67,7 +81,8 @@ function getPersonRow(db: DB, id: number): PersonRow | undefined {
   return db.prepare('SELECT * FROM people WHERE id = ?').get(id) as PersonRow | undefined;
 }
 
-function monthDetail(db: DB, month: string) {
+/** A month on its own, without debts from earlier months. */
+function monthBase(db: DB, month: string) {
   const row = getMonthRow(db, month);
   if (!row) throw notFound('Mês');
   const settings = toSettings(row);
@@ -81,7 +96,7 @@ function monthDetail(db: DB, month: string) {
   const pricing = rows.map((r) => ({ type: r.type, sessions: r.sessions, overrideCents: r.override_cents, paid: r.paid === 1 }));
   const summary = summarize(settings, pricing);
   const share = summary.memberShareCents;
-  const entries: Entry[] = rows.map((r, i) => ({
+  const entries: Omit<Entry, 'previousDebts'>[] = rows.map((r, i) => ({
     personId: r.person_id,
     name: r.name,
     type: r.type,
@@ -93,6 +108,39 @@ function monthDetail(db: DB, month: string) {
     paidAt: r.paid_at,
   }));
   return { month, settings, summary, entries };
+}
+
+/** Unpaid amounts (> 0) per person from months strictly before `month`, oldest first. */
+function debtsBefore(db: DB, month: string): Map<number, { name: string; debts: Debt[] }> {
+  const months = db
+    .prepare('SELECT DISTINCT month FROM entries WHERE month < ? AND paid = 0 ORDER BY month')
+    .all(month) as { month: string }[];
+  const out = new Map<number, { name: string; debts: Debt[] }>();
+  for (const { month: m } of months) {
+    for (const e of monthBase(db, m).entries) {
+      if (e.paid || e.dueCents === 0) continue;
+      const d = out.get(e.personId) ?? { name: e.name, debts: [] };
+      d.debts.push({ month: m, dueCents: e.dueCents });
+      out.set(e.personId, d);
+    }
+  }
+  return out;
+}
+
+const sumDebts = (debts: Debt[]) => debts.reduce((s, d) => s + d.dueCents, 0);
+
+/** A month plus whatever people still owe from earlier months. */
+function monthDetail(db: DB, month: string) {
+  const base = monthBase(db, month);
+  const debts = debtsBefore(db, month);
+  const entries: Entry[] = base.entries.map((e) => ({ ...e, previousDebts: debts.get(e.personId)?.debts ?? [] }));
+  const inMonth = new Set(entries.map((e) => e.personId));
+  const otherDebtors: Debtor[] = [...debts]
+    .filter(([id]) => !inMonth.has(id))
+    .map(([personId, d]) => ({ personId, name: d.name, debts: d.debts }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+  const previousDebtCents = [...debts.values()].reduce((s, d) => s + sumDebts(d.debts), 0);
+  return { ...base, entries, otherDebtors, previousDebtCents };
 }
 
 // ---------------------------------------------------------------- validation
@@ -175,7 +223,7 @@ export async function buildApp(opts: { db: DB; clientDistPath?: string; logger?:
     if (!row) throw notFound('Pessoa');
     const months = db.prepare('SELECT month FROM entries WHERE person_id = ? ORDER BY month DESC').all(id) as { month: string }[];
     const history = months.map(({ month }) => {
-      const detail = monthDetail(db, month);
+      const detail = monthBase(db, month);
       const entry = detail.entries.find((e) => e.personId === id)!;
       return { month, type: entry.type, sessions: entry.sessions, dueCents: entry.dueCents, paid: entry.paid, paidAt: entry.paidAt };
     });
@@ -183,11 +231,22 @@ export async function buildApp(opts: { db: DB; clientDistPath?: string; logger?:
     return { person: toPerson(row), owedCents, history };
   });
 
+  // Mark every unpaid month of a person before `before` as paid (settling carried-over debt).
+  app.post('/api/people/:id/settle', async (req) => {
+    const { id } = parse(personParam, req.params);
+    const { before } = parse(z.object({ before: z.string().regex(MONTH_RE, 'Mês inválido (AAAA-MM)') }), req.body);
+    if (!getPersonRow(db, id)) throw notFound('Pessoa');
+    const r = db
+      .prepare('UPDATE entries SET paid = 1, paid_at = ? WHERE person_id = ? AND month < ? AND paid = 0')
+      .run(new Date().toISOString(), id, before);
+    return { settled: Number(r.changes) };
+  });
+
   // ---- months
   app.get('/api/months', async () => {
     const rows = db.prepare('SELECT month FROM months ORDER BY month DESC').all() as { month: string }[];
     return rows.map(({ month }) => {
-      const d = monthDetail(db, month);
+      const d = monthBase(db, month);
       return { month, summary: d.summary };
     });
   });

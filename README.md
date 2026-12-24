@@ -19,6 +19,9 @@ The interface is in Portuguese.
   - Extras always pay *sessions × price per session*.
 - Any person's amount can be **adjusted** for one month (discount, etc.). This doesn't change
   anyone else's amount. In *total* mode the app shows how much the adjustments leave uncovered.
+- **Debts carry over**: anything left unpaid shows up in later months next to the person's name
+  (or in "Dívidas anteriores" if they're not in that month), is included in the WhatsApp list,
+  and can be marked as paid from there in one tap.
 - Tap the circle to mark paid / unpaid. "Copiar lista de quem falta pagar" copies a ready-to-paste
   WhatsApp message.
 

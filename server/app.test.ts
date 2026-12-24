@@ -100,3 +100,43 @@ test('people: unique names, history and amount owed', async () => {
   assert.deepEqual(h.body.history.map((x: { month: string; paid: boolean }) => [x.month, x.paid]), [['2026-12', false], ['2026-11', true]]);
   assert.equal(h.body.owedCents, 2000);
 });
+
+test('unpaid amounts from earlier months carry over, and can be settled', async () => {
+  const { call, person } = await setup();
+  const ana = await person('Ana');
+  const bruno = await person('Bruno');
+  const carla = await person('Carla', 'extra');
+
+  await call('POST', '/api/months', { month: '2026-10' });
+  await call('PATCH', '/api/months/2026-10', { memberFeeCents: 2000, sessionPriceCents: 500 });
+  await call('POST', '/api/months/2026-10/entries', { personId: carla, sessions: 2 });
+  await call('PATCH', `/api/months/2026-10/entries/${bruno}`, { paid: true });
+
+  await call('POST', '/api/months', { month: '2026-11' });
+  await call('PATCH', '/api/months/2026-11', { memberFeeCents: 2500 });
+  await call('PATCH', `/api/months/2026-11/entries/${bruno}`, { overrideCents: 0 }); // nothing owed → no debt
+
+  let d = (await call('POST', '/api/months', { month: '2026-12' })).body;
+  const entry = (n: string) => d.entries.find((e: { name: string }) => e.name === n);
+  assert.deepEqual(entry('Ana').previousDebts, [
+    { month: '2026-10', dueCents: 2000 },
+    { month: '2026-11', dueCents: 2500 },
+  ]);
+  assert.deepEqual(entry('Bruno').previousDebts, []);
+  // Carla only played in October and isn't in December: listed separately
+  assert.deepEqual(d.otherDebtors, [{ personId: carla, name: 'Carla', debts: [{ month: '2026-10', dueCents: 1000 }] }]);
+  assert.equal(d.previousDebtCents, 2000 + 2500 + 1000);
+
+  // later months don't count as "previous"
+  d = (await call('GET', '/api/months/2026-10')).body;
+  assert.equal(d.previousDebtCents, 0);
+
+  // settling Ana before December pays October and November, not December
+  const r = await call('POST', `/api/people/${ana}/settle`, { before: '2026-12' });
+  assert.equal(r.body.settled, 2);
+  d = (await call('GET', '/api/months/2026-12')).body;
+  assert.deepEqual(entry('Ana').previousDebts, []);
+  assert.equal(entry('Ana').paid, false);
+  assert.equal(d.previousDebtCents, 1000);
+  assert.equal((await call('POST', '/api/people/999/settle', { before: '2026-12' })).status, 404);
+});
